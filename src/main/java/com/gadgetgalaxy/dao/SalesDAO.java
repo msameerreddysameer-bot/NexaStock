@@ -2,6 +2,7 @@ package com.gadgetgalaxy.dao;
 
 import com.gadgetgalaxy.exception.DatabaseException;
 import com.gadgetgalaxy.exception.InsufficientStockException;
+import com.gadgetgalaxy.model.PaymentMethod;
 import com.gadgetgalaxy.model.Sale;
 import com.gadgetgalaxy.model.SaleItem;
 import com.gadgetgalaxy.util.DBConnection;
@@ -26,7 +27,7 @@ public class SalesDAO implements DAO<Sale> {
         Timestamp dateTs = rs.getTimestamp("sale_date");
         LocalDateTime date = dateTs != null ? dateTs.toLocalDateTime() : null;
         double amount = rs.getDouble("total_amount");
-        String method = rs.getString("payment_method");
+        PaymentMethod method = PaymentMethod.fromString(rs.getString("payment_method"));
         String status = rs.getString("sale_status");
 
         return new Sale(id, invoice, customer, soldBy, date, amount, method, status);
@@ -131,7 +132,7 @@ public class SalesDAO implements DAO<Sale> {
             }
             ps.setInt(3, entity.getSoldBy());
             ps.setDouble(4, entity.getTotalAmount());
-            ps.setString(5, entity.getPaymentMethod());
+            ps.setString(5, entity.getPaymentMethod().name());
             ps.setString(6, entity.getSaleStatus());
 
             int affected = ps.executeUpdate();
@@ -166,7 +167,7 @@ public class SalesDAO implements DAO<Sale> {
             }
             ps.setInt(3, entity.getSoldBy());
             ps.setDouble(4, entity.getTotalAmount());
-            ps.setString(5, entity.getPaymentMethod());
+            ps.setString(5, entity.getPaymentMethod().name());
             ps.setString(6, entity.getSaleStatus());
             ps.setInt(7, entity.getSaleId());
 
@@ -266,7 +267,7 @@ public class SalesDAO implements DAO<Sale> {
             }
             psSale.setInt(3, sale.getSoldBy());
             psSale.setDouble(4, sale.getTotalAmount());
-            psSale.setString(5, sale.getPaymentMethod());
+            psSale.setString(5, sale.getPaymentMethod().name());
             psSale.setString(6, sale.getSaleStatus());
             psSale.executeUpdate();
 

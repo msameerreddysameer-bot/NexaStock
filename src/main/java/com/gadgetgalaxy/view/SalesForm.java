@@ -212,15 +212,14 @@ public class SalesForm extends JPanel {
         // Payment + checkout button
         JPanel bottomRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
         bottomRow.setOpaque(false);
-        String[] payMethods = {"CASH", "CARD", "MOBILE"};
-        JComboBox<String> payCombo = new JComboBox<>(payMethods);
+        JComboBox<PaymentMethod> payCombo = new JComboBox<>(PaymentMethod.values());
         payCombo.setBackground(UIConstants.BG_INPUT);
         payCombo.setForeground(UIConstants.TEXT_PRIMARY);
         payCombo.setFont(UIConstants.FONT_BODY);
         payCombo.setPreferredSize(new Dimension(120, 30));
 
         JRoundedButton checkoutBtn = new JRoundedButton("✅ Complete Checkout & Generate Invoice", UIConstants.ACCENT_TEAL, Color.WHITE);
-        checkoutBtn.addActionListener(e -> doCheckout((String) payCombo.getSelectedItem()));
+        checkoutBtn.addActionListener(e -> doCheckout((PaymentMethod) payCombo.getSelectedItem()));
 
         bottomRow.add(label("Payment:"));
         bottomRow.add(payCombo);
@@ -314,7 +313,7 @@ public class SalesForm extends JPanel {
                 historyModel.addRow(new Object[]{
                         s.getInvoiceNo(), date, custName,
                         String.format("LKR %.2f", s.getTotalAmount()),
-                        s.getPaymentMethod(), s.getSaleStatus()
+                        s.getPaymentMethod() != null ? s.getPaymentMethod().name() : "", s.getSaleStatus()
                 });
             }
         } catch (DatabaseException e) {
@@ -383,7 +382,7 @@ public class SalesForm extends JPanel {
 
     // ===================== CHECKOUT =====================
 
-    private void doCheckout(String paymentMethod) {
+    private void doCheckout(PaymentMethod paymentMethod) {
         if (cartItems.isEmpty()) {
             JOptionPane.showMessageDialog(this, "Cart is empty.", "Empty Cart", JOptionPane.WARNING_MESSAGE);
             return;

@@ -18,24 +18,38 @@ import java.util.Map;
  * Handles sales transactions, customer matching, invoice file writes, and audits.
  */
 public class SalesService {
-    private final SalesDAO salesDAO = new SalesDAO();
-    private final CustomerDAO customerDAO = new CustomerDAO();
-    private final ProductDAO productDAO = new ProductDAO();
-    private final UserDAO userDAO = new UserDAO();
-    private final AuditLogDAO auditLogDAO = new AuditLogDAO();
+    private final SalesDAO salesDAO;
+    private final CustomerDAO customerDAO;
+    private final ProductDAO productDAO;
+    private final UserDAO userDAO;
+    private final AuditLogDAO auditLogDAO;
+
+    public SalesService() {
+        this(new SalesDAO(), new CustomerDAO(), new ProductDAO(), new UserDAO(), new AuditLogDAO());
+    }
+
+    SalesService(SalesDAO salesDAO, CustomerDAO customerDAO, ProductDAO productDAO, UserDAO userDAO, AuditLogDAO auditLogDAO) {
+        this.salesDAO = salesDAO;
+        this.customerDAO = customerDAO;
+        this.productDAO = productDAO;
+        this.userDAO = userDAO;
+        this.auditLogDAO = auditLogDAO;
+    }
 
     /**
      * Executes the checkout process.
      * Enforces validations, runs safe database transactions, and writes the text invoice.
      */
-    public String processCheckout(Customer customer, List<SaleItem> items, String paymentMethod, int soldByUserId) 
+    public String processCheckout(Customer customer, List<SaleItem> items, PaymentMethod paymentMethod, int soldByUserId) 
             throws ValidationException, DatabaseException, InsufficientStockException {
         
         // 1. Basic validation
         if (items == null || items.isEmpty()) {
             throw new ValidationException("Cannot checkout with an empty shopping cart.");
         }
-        ValidationUtil.validateNotEmpty(paymentMethod, "Payment Method");
+        if (paymentMethod == null) {
+            throw new ValidationException("Payment Method cannot be empty.");
+        }
 
         // 2. Check customer details (register if new, update/fetch if exists)
         Integer customerId = null;

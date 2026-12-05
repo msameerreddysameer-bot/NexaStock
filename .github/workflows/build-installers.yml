@@ -1,0 +1,124 @@
+name: Build Desktop Installers
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Build fat JAR with Maven
+        run: mvn -B clean package
+
+      - name: Prepare jpackage input
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path target/jpackage-input | Out-Null
+          Copy-Item target/nexastock-java-desktop-1.0-SNAPSHOT.jar target/jpackage-input/
+
+      - name: Package Windows .exe installer
+        shell: pwsh
+        run: |
+          $iconArg = @()
+          if (Test-Path "src/main/resources/icons/nexastock.ico") {
+            $iconArg = @("--icon", "src/main/resources/icons/nexastock.ico")
+          }
+          jpackage `
+            --type exe `
+            --name "NexaStock" `
+            --app-version "1.0.0" `
+            --input target/jpackage-input `
+            --main-jar nexastock-java-desktop-1.0-SNAPSHOT.jar `
+            --main-class com.gadgetgalaxy.main.Main `
+            --dest dist `
+            --win-dir-chooser `
+            --win-menu `
+            --win-shortcut `
+            @iconArg
+
+      - name: Upload Windows .exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NexaStock-Windows-Installer
+          path: dist/*.exe
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Build fat JAR with Maven
+        run: mvn -B clean package
+
+      - name: Prepare jpackage input
+        run: |
+          mkdir -p target/jpackage-input
+          cp target/nexastock-java-desktop-1.0-SNAPSHOT.jar target/jpackage-input/
+
+      - name: Package macOS .dmg installer
+        run: |
+          ICON_ARG=""
+          if [ -f "src/main/resources/icons/nexastock.icns" ]; then
+            ICON_ARG="--icon src/main/resources/icons/nexastock.icns"
+          fi
+          jpackage \
+            --type dmg \
+            --name "NexaStock" \
+            --app-version "1.0.0" \
+            --input target/jpackage-input \
+            --main-jar nexastock-java-desktop-1.0-SNAPSHOT.jar \
+            --main-class com.gadgetgalaxy.main.Main \
+            --dest dist \
+            --mac-package-name "NexaStock" \
+            $ICON_ARG
+
+      - name: Upload macOS .dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NexaStock-macOS-Installer
+          path: dist/*.dmg
+
+  release:
+    needs: [ build-windows, build-macos ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows installer
+        uses: actions/download-artifact@v4
+        with:
+          name: NexaStock-Windows-Installer
+          path: release-assets
+
+      - name: Download macOS installer
+        uses: actions/download-artifact@v4
+        with:
+          name: NexaStock-macOS-Installer
+          path: release-assets
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*

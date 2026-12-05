@@ -13,11 +13,11 @@ public class Sale {
     private int soldBy;
     private LocalDateTime saleDate;
     private double totalAmount;
-    private String paymentMethod; // CASH, CARD, MOBILE
+    private PaymentMethod paymentMethod; // CASH, CARD, MOBILE
     private String saleStatus; // COMPLETED, CANCELLED
 
     public Sale(int saleId, String invoiceNo, Integer customerId, int soldBy, 
-                LocalDateTime saleDate, double totalAmount, String paymentMethod, String saleStatus) {
+                LocalDateTime saleDate, double totalAmount, PaymentMethod paymentMethod, String saleStatus) {
         this.saleId = saleId;
         this.invoiceNo = invoiceNo;
         this.customerId = customerId;
@@ -29,7 +29,7 @@ public class Sale {
     }
 
     public Sale(String invoiceNo, Integer customerId, int soldBy, 
-                double totalAmount, String paymentMethod, String saleStatus) {
+                double totalAmount, PaymentMethod paymentMethod, String saleStatus) {
         this(0, invoiceNo, customerId, soldBy, LocalDateTime.now(), totalAmount, paymentMethod, saleStatus);
     }
 
@@ -81,11 +81,11 @@ public class Sale {
         this.totalAmount = totalAmount;
     }
 
-    public String getPaymentMethod() {
+    public PaymentMethod getPaymentMethod() {
         return paymentMethod;
     }
 
-    public void setPaymentMethod(String paymentMethod) {
+    public void setPaymentMethod(PaymentMethod paymentMethod) {
         this.paymentMethod = paymentMethod;
     }
 

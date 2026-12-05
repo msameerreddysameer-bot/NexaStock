@@ -424,10 +424,9 @@ ALTER TABLE `roles`
 --
 ALTER TABLE `sales`
   ADD PRIMARY KEY (`sale_id`),
-  ADD UNIQUE KEY `invoice_no` (`invoice_no`),
+  ADD CONSTRAINT `uq_sales_invoice_no` UNIQUE (`invoice_no`),
   ADD KEY `customer_id` (`customer_id`),
-  ADD KEY `sold_by` (`sold_by`),
-  ADD KEY `idx_invoice_no` (`invoice_no`);
+  ADD KEY `sold_by` (`sold_by`);
 
 --
 -- Indexes for table `sale_items`

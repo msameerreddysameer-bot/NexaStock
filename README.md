@@ -13,6 +13,7 @@ A desktop-based Inventory and Sales Management System for an electronics retail 
 | MySQL 8.x | Database |
 | JDBC | Database connectivity |
 | Maven | Build & dependency management |
+| JUnit 5 | Unit testing |
 | MVC Architecture | Code structure pattern |
 | Java Collections Framework | Data management |
 | Multithreading | Clock, stock monitor, auto-backup |
@@ -74,35 +75,75 @@ nexastock-java-desktop/
 
 ### Step 2 — Import the Database Schema
 
-Open a terminal and run:
+Create the `nexastock_db` database and import `src/main/resources/database/nexastock_db.sql`:
 
+**On macOS / Linux:**
 ```bash
-"C:\xampp\mysql\bin\mysql.exe" -u root < "src\main\resources\database\nexastock_db.sql"
+mysql -u root -e "CREATE DATABASE IF NOT EXISTS nexastock_db;"
+mysql -u root nexastock_db < src/main/resources/database/nexastock_db.sql
+```
+
+**On Windows (XAMPP):**
+```bash
+"C:\xampp\mysql\bin\mysql.exe" -u root -e "CREATE DATABASE IF NOT EXISTS nexastock_db;"
+"C:\xampp\mysql\bin\mysql.exe" -u root nexastock_db < "src\main\resources\database\nexastock_db.sql"
 ```
 
 Or use **phpMyAdmin**:
 1. Open browser → go to `http://localhost/phpmyadmin`
-2. Click **Import** tab
-3. Choose file: `src/main/resources/database/nexastock_db.sql`
-4. Click **Go**
+2. Create a database named `nexastock_db` and select it
+3. Click **Import** tab
+4. Choose file: `src/main/resources/database/nexastock_db.sql`
+5. Click **Go**
 
-This will create the `nexastock_db` database with all tables and sample data.
+This will populate the `nexastock_db` database with all tables and sample data.
 
 ---
 
-### Step 3 — Configure Database Connection
+### Step 3 — Configure Database Connection (`.env`)
 
-Open `src/main/java/com/gadgetgalaxy/util/DBConnection.java` and verify:
+`DBConnection.java` reads database credentials from a `.env` file (checking the current working directory, the JAR directory, and `~/.nexastock/.env` for installed `.app`/`.exe` bundles).
 
-```java
-private static final String HOST     = "localhost";
-private static final String PORT     = "3306";
-private static final String DATABASE = "nexastock_db";
-private static final String USER     = "root";
-private static final String PASSWORD = "";   // Leave empty for XAMPP default
+Copy `.env.example` to `.env` and fill in your credentials:
+
+```bash
+cp .env.example .env
 ```
 
-> If you set a custom MySQL root password, enter it in the `PASSWORD` field.
+**Local MySQL (`.env`):**
+```env
+DB_HOST=localhost
+DB_PORT=3306
+DB_NAME=nexastock_db
+DB_USER=root
+DB_PASSWORD=your_mysql_password
+DB_USE_SSL=false
+```
+
+---
+
+### Hosting MySQL on Railway (Optional Cloud Database)
+
+1. Sign in at [railway.app](https://railway.app), open your project, and click **+ New** → **Database** → **Add MySQL**.
+2. Open the new **MySQL** service → **Variables** (or **Connect**) tab and copy the **public** connection values:
+   - `MYSQLHOST` (e.g. `junction.proxy.rlwy.net`)
+   - `MYSQLPORT` (public proxy port, e.g. `41234`)
+   - `MYSQLDATABASE` (usually `railway`)
+   - `MYSQLUSER` (usually `root`)
+   - `MYSQLPASSWORD`
+3. Import the schema and sample data into Railway MySQL:
+   ```bash
+   mysql -h <MYSQLHOST> -P <MYSQLPORT> -u <MYSQLUSER> -p<MYSQLPASSWORD> <MYSQLDATABASE> < src/main/resources/database/nexastock_db.sql
+   ```
+4. Update `.env` (or `~/.nexastock/.env` when launching the packaged `.app`/`.exe`) with your Railway values:
+   ```env
+   DB_HOST=<MYSQLHOST>
+   DB_PORT=<MYSQLPORT>
+   DB_NAME=<MYSQLDATABASE>
+   DB_USER=<MYSQLUSER>
+   DB_PASSWORD=<MYSQLPASSWORD>
+   DB_USE_SSL=false
+   ```
 
 ---
 
@@ -121,7 +162,17 @@ Expected output:
 
 ---
 
-### Step 5 — Run the Application
+### Step 5 — Run the Tests
+
+Run the JUnit 5 test suite:
+
+```bash
+mvn test
+```
+
+---
+
+### Step 6 — Run the Application
 
 **On Windows PowerShell:**
 ```powershell
@@ -192,7 +243,7 @@ The application runs 3 daemon threads automatically after login:
 | Problem | Solution |
 |---|---|
 | `Communications link failure` | MySQL is not running — start it in XAMPP Control Panel |
-| `Access denied for user 'root'` | Wrong password in `DBConnection.java` — set correct password or leave empty for XAMPP |
+| `Access denied for user 'root'` | Wrong password in `.env` — set `DB_PASSWORD` in `.env` (or `~/.nexastock/.env`) |
 | `Invalid username or password` on login | Password hash mismatch — re-run `nexastock_db.sql` to reset user data |
 | Icons not showing | Requires Windows 10/11 with **Segoe UI Emoji** font (built-in) |
 | `BUILD FAILURE` on PowerShell | Wrap the `-D` argument in quotes: `"-Dexec.mainClass=..."` |
@@ -216,13 +267,37 @@ The application runs 3 daemon threads automatically after login:
 
 ---
 
-## 📦 Build & Package
+## 📦 Build & Package (Fat JAR, macOS `.dmg`/`.app`, Windows `.exe`)
 
-To package as a runnable JAR:
+### 1. Executable Fat JAR (Cross-Platform)
+Build a self-contained JAR (including `mysql-connector-j`) and run it:
 ```bash
 mvn clean package
+java -jar target/nexastock-java-desktop-1.0-SNAPSHOT.jar
 ```
-Output JAR will be in `target/nexastock-java-desktop-1.0-SNAPSHOT.jar`
+Output JAR: `target/nexastock-java-desktop-1.0-SNAPSHOT.jar`
+
+### 2. Native macOS Installer (`.app` & `.dmg` with Bundled Java Runtime)
+Run on macOS (JDK 17+):
+```bash
+./package-mac.sh
+```
+Outputs in `dist/`:
+- `dist/NexaStock.app`
+- `dist/NexaStock-1.0.0.dmg`
+
+### 3. Native Windows Installer (`.exe` with Bundled Java Runtime)
+Run on Windows (JDK 17+ and WiX Toolset 3.x):
+```cmd
+package-win.bat
+```
+Output in `dist/`:
+- `dist\NexaStock-1.0.0.exe`
+
+### 4. Automated GitHub Actions Build (Windows `.exe` + macOS `.dmg`)
+Push to `main` (or push a tag like `v1.0.0`, or trigger **Run workflow** manually) to run [build-installers.yml](.github/workflows/build-installers.yml), which builds and uploads both `NexaStock-Windows-Installer` (`.exe`) and `NexaStock-macOS-Installer` (`.dmg`) artifacts.
+
+> **Using `.env` with `.app` / `.exe`:** Save your `.env` at `~/.nexastock/.env` (`%USERPROFILE%\.nexastock\.env` on Windows) so the installed desktop app can find your Local or Railway credentials regardless of launch directory.
 
 ---
 

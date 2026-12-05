@@ -15,8 +15,17 @@ import java.security.MessageDigest;
  * Demonstrates Service encapsulation, static members, and exception management.
  */
 public class AuthenticationService {
-    private final UserDAO userDAO = new UserDAO();
-    private final AuditLogDAO auditLogDAO = new AuditLogDAO();
+    private final UserDAO userDAO;
+    private final AuditLogDAO auditLogDAO;
+
+    public AuthenticationService() {
+        this(new UserDAO(), new AuditLogDAO());
+    }
+
+    AuthenticationService(UserDAO userDAO, AuditLogDAO auditLogDAO) {
+        this.userDAO = userDAO;
+        this.auditLogDAO = auditLogDAO;
+    }
 
     // Session management: holds the currently logged-in user
     private static User currentUser;

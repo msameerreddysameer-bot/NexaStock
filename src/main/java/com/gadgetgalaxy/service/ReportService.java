@@ -82,7 +82,7 @@ public class ReportService {
                     customerPhone,
                     soldByStr,
                     String.format("LKR %.2f", s.getTotalAmount()),
-                    s.getPaymentMethod(),
+                    s.getPaymentMethod() != null ? s.getPaymentMethod().name() : "",
                     s.getSaleStatus()
             });
         }
