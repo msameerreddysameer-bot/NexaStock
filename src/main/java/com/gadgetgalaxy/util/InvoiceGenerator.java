@@ -11,25 +11,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Generates formatted text invoices and saves them to the invoices directory.
- * Demonstrates basic text formatting and file output.
+ * Formats and saves text invoices to the writable invoices directory.
  */
 public final class InvoiceGenerator {
 
     private static final String INVOICE_DIR = "invoices";
 
-    private InvoiceGenerator() {} // Private constructor
+    private InvoiceGenerator() {}
 
     /**
-     * Generates a text invoice and writes it to a file.
-     *
-     * @param sale         the sale record
-     * @param items        the list of items in this sale
-     * @param customer     the customer (can be null for anonymous walk-ins)
-     * @param soldBy       the sales representative/manager who processed it
-     * @param productNames map from product ID to product name for display
+     * Formats an invoice as printable text without performing any file writes.
      */
-    public static String generateInvoice(Sale sale, List<SaleItem> items, Customer customer, User soldBy, Map<Integer, String> productNames) throws IOException {
+    public static String formatInvoice(Sale sale, List<SaleItem> items, Customer customer, User soldBy, Map<Integer, String> productNames) {
         StringBuilder sb = new StringBuilder();
         String border = "========================================================\n";
         String doubleBorder = "========================================================\n";
@@ -42,7 +35,10 @@ public final class InvoiceGenerator {
         sb.append(doubleBorder);
 
         sb.append(String.format("Invoice No : %-20s\n", sale.getInvoiceNo()));
-        sb.append(String.format("Date       : %-20s\n", sale.getSaleDate().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))));
+        String dateStr = sale.getSaleDate() != null
+                ? sale.getSaleDate().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                : "N/A";
+        sb.append(String.format("Date       : %-20s\n", dateStr));
         sb.append(String.format("Sold By    : %-20s\n", soldBy != null ? soldBy.getFullName() : "System"));
         sb.append(String.format("Status     : %-20s\n", sale.getSaleStatus()));
         sb.append(border);
@@ -63,8 +59,9 @@ public final class InvoiceGenerator {
         sb.append(border);
 
         for (SaleItem item : items) {
-            String name = productNames.getOrDefault(item.getProductId(), "Product ID: " + item.getProductId());
-            // Truncate name if it's too long
+            String name = productNames != null
+                    ? productNames.getOrDefault(item.getProductId(), "Product ID: " + item.getProductId())
+                    : "Product ID: " + item.getProductId();
             if (name.length() > 24) {
                 name = name.substring(0, 21) + "...";
             }
@@ -77,18 +74,23 @@ public final class InvoiceGenerator {
         sb.append(border);
 
         sb.append(String.format("GRAND TOTAL:                             LKR %.2f\n", sale.getTotalAmount()));
-        sb.append(String.format("Payment Method:                               %-15s\n", sale.getPaymentMethod()));
+        sb.append(String.format("Payment Method:                               %-15s\n",
+                sale.getPaymentMethod() != null ? sale.getPaymentMethod().name() : ""));
         sb.append(doubleBorder);
         sb.append("              Thank you for shopping at NexaStock!      \n");
         sb.append("             Warranties are valid from purchase date.    \n");
         sb.append(doubleBorder);
 
-        String invoiceContent = sb.toString();
-        String filename = sale.getInvoiceNo().replace("-", "_") + ".txt";
-        
-        // Write to text file
-        FileUtil.writeTextFile(INVOICE_DIR, filename, invoiceContent);
+        return sb.toString();
+    }
 
+    /**
+     * Generates a formatted text invoice and writes it to disk.
+     */
+    public static String generateInvoice(Sale sale, List<SaleItem> items, Customer customer, User soldBy, Map<Integer, String> productNames) throws IOException {
+        String invoiceContent = formatInvoice(sale, items, customer, soldBy, productNames);
+        String filename = sale.getInvoiceNo().replace("-", "_") + ".txt";
+        FileUtil.writeTextFile(INVOICE_DIR, filename, invoiceContent);
         return invoiceContent;
     }
 }

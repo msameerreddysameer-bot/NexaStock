@@ -442,7 +442,7 @@ public class SalesForm extends JPanel {
                 } catch (DatabaseException ignored) {}
             }
             com.gadgetgalaxy.model.User soldBy = new com.gadgetgalaxy.dao.UserDAO().findById(sale.getSoldBy());
-            String invoiceText = com.gadgetgalaxy.util.InvoiceGenerator.generateInvoice(sale, items, customer, soldBy, productNames);
+            String invoiceText = com.gadgetgalaxy.util.InvoiceGenerator.formatInvoice(sale, items, customer, soldBy, productNames);
             showInvoiceDialog(invoiceText);
         } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Failed to load invoice: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
@@ -474,11 +474,10 @@ public class SalesForm extends JPanel {
                 "Confirm Delete", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (confirm == JOptionPane.YES_OPTION) {
             try {
-                new SalesDAO().delete(sale.getSaleId());
-                controller.logAction("Deleted sale: " + sale.getInvoiceNo());
-                JOptionPane.showMessageDialog(this, "Sale deleted successfully.");
+                controller.getSalesService().deleteSale(sale.getSaleId(), controller.getCurrentUser().getUserId());
+                JOptionPane.showMessageDialog(this, "Sale deleted and inventory stock restored.");
                 loadSalesHistory();
-            } catch (DatabaseException e) {
+            } catch (ValidationException | DatabaseException e) {
                 JOptionPane.showMessageDialog(this, "Failed to delete: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
             }
         }

@@ -3,48 +3,65 @@ package com.gadgetgalaxy.service;
 import com.gadgetgalaxy.dao.AuditLogDAO;
 import com.gadgetgalaxy.dao.InventoryDAO;
 import com.gadgetgalaxy.dao.ProductDAO;
+import com.gadgetgalaxy.dao.UserDAO;
 import com.gadgetgalaxy.exception.DatabaseException;
 import com.gadgetgalaxy.exception.ValidationException;
 import com.gadgetgalaxy.model.Inventory;
 import com.gadgetgalaxy.model.Product;
+import com.gadgetgalaxy.model.User;
 import com.gadgetgalaxy.util.FileUtil;
 import com.gadgetgalaxy.util.ValidationUtil;
 
 import java.util.List;
 
 /**
- * Orchestrates product-related operations, validations, and mapping to inventory.
+ * Orchestrates product-related operations, validations, authorization, and inventory initialization.
  */
 public class ProductService {
-    private final ProductDAO productDAO = new ProductDAO();
-    private final InventoryDAO inventoryDAO = new InventoryDAO();
-    private final AuditLogDAO auditLogDAO = new AuditLogDAO();
+    private final ProductDAO productDAO;
+    private final InventoryDAO inventoryDAO;
+    private final AuditLogDAO auditLogDAO;
+    private final UserDAO userDAO;
+
+    public ProductService() {
+        this(new ProductDAO(), new InventoryDAO(), new AuditLogDAO(), new UserDAO());
+    }
+
+    ProductService(ProductDAO productDAO, InventoryDAO inventoryDAO, AuditLogDAO auditLogDAO, UserDAO userDAO) {
+        this.productDAO = productDAO;
+        this.inventoryDAO = inventoryDAO;
+        this.auditLogDAO = auditLogDAO;
+        this.userDAO = userDAO;
+    }
+
+    private void requireManager(int userId) throws ValidationException, DatabaseException {
+        User u = userDAO.findById(userId);
+        if (u == null || u.getRoleId() != 1) {
+            throw new ValidationException("Only Store Managers are authorized to manage products.");
+        }
+    }
 
     /**
      * Creates a product and registers it into the inventory list with initial stock 0.
      */
     public void createProduct(Product product, int currentUserId) throws ValidationException, DatabaseException {
-        // Validation
+        requireManager(currentUserId);
         ValidationUtil.validateNotEmpty(product.getProductCode(), "Product Code");
         ValidationUtil.validateNotEmpty(product.getProductName(), "Product Name");
         ValidationUtil.validateNotEmpty(product.getModel(), "Model");
         ValidationUtil.validatePositive(product.getUnitPrice(), "Unit Price");
-        
-        // Code uniqueness check
+        ValidationUtil.validateNonNegative(product.getWarrantyMonths(), "Warranty");
+
         if (productDAO.findByCode(product.getProductCode()) != null) {
             throw new ValidationException("Product Code already exists: " + product.getProductCode());
         }
 
-        // Set created_by
         product.setCreatedBy(currentUserId);
 
-        // Save product
         if (productDAO.insert(product)) {
-            // Initialize associated inventory mapping
-            Inventory inv = new Inventory(product.getProductId(), 0, 5); // Default reorder level = 5
+            Inventory inv = new Inventory(product.getProductId(), 0, 5);
             inventoryDAO.insert(inv);
 
-            // Audit
             auditLogDAO.insert(currentUserId, "Created Product: " + product.getProductName() + " (" + product.getProductCode() + ")");
             FileUtil.logAction("user_id_" + currentUserId, "PRODUCT CREATE: " + product.getProductCode());
         } else {
@@ -56,10 +73,12 @@ public class ProductService {
      * Updates an existing product.
      */
     public void updateProduct(Product product, int currentUserId) throws ValidationException, DatabaseException {
+        requireManager(currentUserId);
         ValidationUtil.validateNotEmpty(product.getProductCode(), "Product Code");
         ValidationUtil.validateNotEmpty(product.getProductName(), "Product Name");
         ValidationUtil.validateNotEmpty(product.getModel(), "Model");
         ValidationUtil.validatePositive(product.getUnitPrice(), "Unit Price");
+        ValidationUtil.validateNonNegative(product.getWarrantyMonths(), "Warranty");
 
         Product existing = productDAO.findByCode(product.getProductCode());
         if (existing != null && existing.getProductId() != product.getProductId()) {
@@ -77,7 +96,8 @@ public class ProductService {
     /**
      * Deletes a product. Also triggers ON DELETE CASCADE in MySQL for associated inventory/supplier mapping.
      */
-    public void deleteProduct(int productId, int currentUserId) throws DatabaseException {
+    public void deleteProduct(int productId, int currentUserId) throws ValidationException, DatabaseException {
+        requireManager(currentUserId);
         Product p = productDAO.findById(productId);
         if (p != null) {
             if (productDAO.delete(productId)) {

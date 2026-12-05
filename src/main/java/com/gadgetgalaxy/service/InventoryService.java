@@ -3,10 +3,12 @@ package com.gadgetgalaxy.service;
 import com.gadgetgalaxy.dao.AuditLogDAO;
 import com.gadgetgalaxy.dao.InventoryDAO;
 import com.gadgetgalaxy.dao.ProductDAO;
+import com.gadgetgalaxy.dao.UserDAO;
 import com.gadgetgalaxy.exception.DatabaseException;
 import com.gadgetgalaxy.exception.ValidationException;
 import com.gadgetgalaxy.model.Inventory;
 import com.gadgetgalaxy.model.Product;
+import com.gadgetgalaxy.model.User;
 import com.gadgetgalaxy.util.FileUtil;
 import com.gadgetgalaxy.util.ValidationUtil;
 
@@ -18,9 +20,21 @@ import java.util.List;
  * Manages inventory stock levels, reorder parameters, alerts, and automatic exports.
  */
 public class InventoryService {
-    private final InventoryDAO inventoryDAO = new InventoryDAO();
-    private final ProductDAO productDAO = new ProductDAO();
-    private final AuditLogDAO auditLogDAO = new AuditLogDAO();
+    private final InventoryDAO inventoryDAO;
+    private final ProductDAO productDAO;
+    private final AuditLogDAO auditLogDAO;
+    private final UserDAO userDAO;
+
+    public InventoryService() {
+        this(new InventoryDAO(), new ProductDAO(), new AuditLogDAO(), new UserDAO());
+    }
+
+    InventoryService(InventoryDAO inventoryDAO, ProductDAO productDAO, AuditLogDAO auditLogDAO, UserDAO userDAO) {
+        this.inventoryDAO = inventoryDAO;
+        this.productDAO = productDAO;
+        this.auditLogDAO = auditLogDAO;
+        this.userDAO = userDAO;
+    }
 
     /**
      * Increments the quantity in stock for a product.
@@ -48,6 +62,10 @@ public class InventoryService {
      * Updates inventory reorder levels.
      */
     public void updateReorderLevel(int productId, int reorderLevel, int currentUserId) throws ValidationException, DatabaseException {
+        User currentUser = userDAO.findById(currentUserId);
+        if (currentUser == null || currentUser.getRoleId() != 1) {
+            throw new ValidationException("Only Store Managers are authorized to update reorder levels.");
+        }
         ValidationUtil.validateNonNegative(reorderLevel, "Reorder level");
 
         Inventory inv = inventoryDAO.findByProductId(productId);

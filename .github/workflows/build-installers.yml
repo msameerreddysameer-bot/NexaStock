@@ -4,6 +4,8 @@ on:
   push:
     branches: [ main ]
     tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -20,8 +22,16 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
-      - name: Build fat JAR with Maven
+      - name: Build & test fat JAR with Maven
         run: mvn -B clean package
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-reports
+          path: target/surefire-reports/**
+          if-no-files-found: ignore
 
       - name: Prepare jpackage input
         shell: pwsh
@@ -29,7 +39,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path target/jpackage-input | Out-Null
           Copy-Item target/nexastock-java-desktop-1.0-SNAPSHOT.jar target/jpackage-input/
 
-      - name: Package Windows .exe installer
+      - name: Package Windows .exe & .msi installers
         shell: pwsh
         run: |
           $iconArg = @()
@@ -49,11 +59,31 @@ jobs:
             --win-shortcut `
             @iconArg
 
-      - name: Upload Windows .exe artifact
+          jpackage `
+            --type msi `
+            --name "NexaStock" `
+            --app-version "1.0.0" `
+            --input target/jpackage-input `
+            --main-jar nexastock-java-desktop-1.0-SNAPSHOT.jar `
+            --main-class com.gadgetgalaxy.main.Main `
+            --dest dist `
+            --win-dir-chooser `
+            --win-menu `
+            --win-shortcut `
+            @iconArg
+
+          Get-FileHash dist/*.exe, dist/*.msi -Algorithm SHA256 | ForEach-Object {
+            "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)"
+          } | Out-File -Encoding ascii dist/SHA256SUMS-windows.txt
+
+      - name: Upload Windows installer artifacts
         uses: actions/upload-artifact@v4
         with:
           name: NexaStock-Windows-Installer
-          path: dist/*.exe
+          path: |
+            dist/*.exe
+            dist/*.msi
+            dist/SHA256SUMS-windows.txt
 
   build-macos:
     runs-on: macos-latest
@@ -68,8 +98,16 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
-      - name: Build fat JAR with Maven
+      - name: Build & test fat JAR with Maven
         run: mvn -B clean package
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-test-reports
+          path: target/surefire-reports/**
+          if-no-files-found: ignore
 
       - name: Prepare jpackage input
         run: |
@@ -92,12 +130,15 @@ jobs:
             --dest dist \
             --mac-package-name "NexaStock" \
             $ICON_ARG
+          shasum -a 256 dist/*.dmg > dist/SHA256SUMS-macos.txt
 
       - name: Upload macOS .dmg artifact
         uses: actions/upload-artifact@v4
         with:
           name: NexaStock-macOS-Installer
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/SHA256SUMS-macos.txt
 
   release:
     needs: [ build-windows, build-macos ]
@@ -121,4 +162,5 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          generate_release_notes: true
           files: release-assets/*

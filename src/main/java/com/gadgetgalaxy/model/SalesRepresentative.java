@@ -32,4 +32,11 @@ public class SalesRepresentative extends User {
     public void setSalesCommissionRate(double salesCommissionRate) {
         this.salesCommissionRate = salesCommissionRate;
     }
+
+    /**
+     * Calculates commission earned for a given total sales amount.
+     */
+    public double calculateCommission(double totalSalesAmount) {
+        return Math.max(0.0, totalSalesAmount) * salesCommissionRate;
+    }
 }

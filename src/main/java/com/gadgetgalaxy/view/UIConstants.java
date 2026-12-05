@@ -28,14 +28,24 @@ public final class UIConstants {
     public static final Color TEXT_HEADER   = new Color(255, 255, 255);    // White for headers
     public static final Color BORDER_COLOR  = new Color(40, 48, 70);       // Subtle borders
 
-    // ===== FONTS =====
-    public static final Font FONT_TITLE    = new Font("Segoe UI", Font.BOLD, 22);
-    public static final Font FONT_HEADER   = new Font("Segoe UI", Font.BOLD, 16);
-    public static final Font FONT_SUBHEAD  = new Font("Segoe UI", Font.BOLD, 13);
-    public static final Font FONT_BODY     = new Font("Segoe UI", Font.PLAIN, 13);
-    public static final Font FONT_SMALL    = new Font("Segoe UI", Font.PLAIN, 11);
-    public static final Font FONT_BUTTON   = new Font("Segoe UI", Font.BOLD, 12);
-    public static final Font FONT_MONO     = new Font("Consolas", Font.PLAIN, 12);
+    // ===== FONTS (cross-platform Windows / macOS resolution) =====
+    private static final java.util.Set<String> AVAILABLE_FONTS = new java.util.HashSet<>(
+            java.util.Arrays.asList(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()));
+
+    public static Font resolveFont(String preferred, String macAlt, String fallback, int style, int size) {
+        if (AVAILABLE_FONTS.contains(preferred)) return new Font(preferred, style, size);
+        if (AVAILABLE_FONTS.contains(macAlt)) return new Font(macAlt, style, size);
+        return new Font(fallback, style, size);
+    }
+
+    public static final Font FONT_TITLE    = resolveFont("Segoe UI", "SF Pro Display", Font.SANS_SERIF, Font.BOLD, 22);
+    public static final Font FONT_HEADER   = resolveFont("Segoe UI", "SF Pro Display", Font.SANS_SERIF, Font.BOLD, 16);
+    public static final Font FONT_SUBHEAD  = resolveFont("Segoe UI", "SF Pro Text", Font.SANS_SERIF, Font.BOLD, 13);
+    public static final Font FONT_BODY     = resolveFont("Segoe UI", "SF Pro Text", Font.SANS_SERIF, Font.PLAIN, 13);
+    public static final Font FONT_SMALL    = resolveFont("Segoe UI", "SF Pro Text", Font.SANS_SERIF, Font.PLAIN, 11);
+    public static final Font FONT_BUTTON   = resolveFont("Segoe UI", "SF Pro Text", Font.SANS_SERIF, Font.BOLD, 12);
+    public static final Font FONT_MONO     = resolveFont("Consolas", "Menlo", Font.MONOSPACED, Font.PLAIN, 12);
+    public static final Font FONT_EMOJI    = resolveFont("Segoe UI Emoji", "Apple Color Emoji", Font.SANS_SERIF, Font.PLAIN, 14);
 
     // ===== DIMENSIONS =====
     public static final int SIDEBAR_WIDTH = 210;

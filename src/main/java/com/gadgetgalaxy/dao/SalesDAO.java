@@ -10,7 +10,9 @@ import com.gadgetgalaxy.util.DBConnection;
 import java.sql.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Data Access Object for Sale and SaleItem database operations.
@@ -182,19 +184,67 @@ public class SalesDAO implements DAO<Sale> {
 
     @Override
     public boolean delete(int id) throws DatabaseException {
+        return deleteSaleAndRestoreStock(id);
+    }
+
+    /**
+     * Deletes a sale and restores inventory stock for COMPLETED sales inside a transaction.
+     */
+    public boolean deleteSaleAndRestoreStock(int saleId) throws DatabaseException {
         Connection conn = null;
-        PreparedStatement ps = null;
         try {
             conn = DBConnection.getConnection();
-            String sql = "DELETE FROM sales WHERE sale_id = ?";
-            ps = conn.prepareStatement(sql);
-            ps.setInt(1, id);
-            return ps.executeUpdate() > 0;
+            conn.setAutoCommit(false);
+
+            String saleStatus = null;
+            try (PreparedStatement psStatus = conn.prepareStatement("SELECT sale_status FROM sales WHERE sale_id = ? FOR UPDATE")) {
+                psStatus.setInt(1, saleId);
+                try (ResultSet rs = psStatus.executeQuery()) {
+                    if (!rs.next()) {
+                        conn.rollback();
+                        return false;
+                    }
+                    saleStatus = rs.getString("sale_status");
+                }
+            }
+
+            if ("COMPLETED".equalsIgnoreCase(saleStatus)) {
+                List<int[]> itemsToRestore = new ArrayList<>();
+                try (PreparedStatement psItems = conn.prepareStatement("SELECT product_id, quantity FROM sale_items WHERE sale_id = ?")) {
+                    psItems.setInt(1, saleId);
+                    try (ResultSet rs = psItems.executeQuery()) {
+                        while (rs.next()) {
+                            itemsToRestore.add(new int[]{rs.getInt("product_id"), rs.getInt("quantity")});
+                        }
+                    }
+                }
+                try (PreparedStatement psRestore = conn.prepareStatement("UPDATE inventory SET quantity_in_stock = quantity_in_stock + ? WHERE product_id = ?")) {
+                    for (int[] row : itemsToRestore) {
+                        psRestore.setInt(1, row[1]);
+                        psRestore.setInt(2, row[0]);
+                        psRestore.executeUpdate();
+                    }
+                }
+            }
+
+            boolean deleted;
+            try (PreparedStatement psDel = conn.prepareStatement("DELETE FROM sales WHERE sale_id = ?")) {
+                psDel.setInt(1, saleId);
+                deleted = psDel.executeUpdate() > 0;
+            }
+
+            conn.commit();
+            return deleted;
         } catch (SQLException e) {
+            if (conn != null) {
+                try { conn.rollback(); } catch (SQLException ignored) {}
+            }
             throw new DatabaseException("Failed to delete sale record: " + e.getMessage(), e);
         } finally {
-            try { if (ps != null) ps.close(); } catch (SQLException e) {}
-            DBConnection.releaseConnection(conn);
+            if (conn != null) {
+                try { conn.setAutoCommit(true); } catch (SQLException ignored) {}
+                DBConnection.releaseConnection(conn);
+            }
         }
     }
 
@@ -224,66 +274,50 @@ public class SalesDAO implements DAO<Sale> {
 
     /**
      * Records a Sale and its sub-items, and updates the inventory, all within a transaction.
+     * Uses SELECT ... FOR UPDATE row locking and aggregates quantities per product ID.
      */
     public boolean processSaleTransaction(Sale sale, List<SaleItem> items) throws DatabaseException, InsufficientStockException {
         Connection conn = null;
-        PreparedStatement psSale = null;
         PreparedStatement psItem = null;
-        PreparedStatement psStockCheck = null;
         PreparedStatement psStockDeduct = null;
-        ResultSet rsKeys = null;
-        ResultSet rsStock = null;
 
         try {
             conn = DBConnection.getConnection();
-            conn.setAutoCommit(false); // Turn off auto commit for transaction safety
+            conn.setAutoCommit(false);
 
-            // 1. Stock validation
+            // 1. Aggregate requested quantities per product and lock inventory rows
+            Map<Integer, Integer> requestedByProduct = new LinkedHashMap<>();
             for (SaleItem item : items) {
-                String checkSql = "SELECT quantity_in_stock FROM inventory WHERE product_id = ?";
-                psStockCheck = conn.prepareStatement(checkSql);
-                psStockCheck.setInt(1, item.getProductId());
-                rsStock = psStockCheck.executeQuery();
-                if (rsStock.next()) {
-                    int stock = rsStock.getInt("quantity_in_stock");
-                    if (stock < item.getQuantity()) {
-                        throw new InsufficientStockException("Insufficient stock for product ID " + item.getProductId(), stock, item.getQuantity());
+                requestedByProduct.merge(item.getProductId(), item.getQuantity(), Integer::sum);
+            }
+
+            for (Map.Entry<Integer, Integer> entry : requestedByProduct.entrySet()) {
+                int productId = entry.getKey();
+                int requestedQty = entry.getValue();
+                try (PreparedStatement psStockCheck = conn.prepareStatement(
+                        "SELECT quantity_in_stock FROM inventory WHERE product_id = ? FOR UPDATE")) {
+                    psStockCheck.setInt(1, productId);
+                    try (ResultSet rsStock = psStockCheck.executeQuery()) {
+                        if (rsStock.next()) {
+                            int stock = rsStock.getInt("quantity_in_stock");
+                            if (stock < requestedQty) {
+                                throw new InsufficientStockException(
+                                        "Insufficient stock for product ID " + productId, stock, requestedQty);
+                            }
+                        } else {
+                            throw new DatabaseException("Product not found in inventory: ID " + productId);
+                        }
                     }
-                } else {
-                    throw new DatabaseException("Product not found in inventory: ID " + item.getProductId());
                 }
-                rsStock.close();
-                psStockCheck.close();
             }
 
-            // 2. Insert Sale
-            String saleSql = "INSERT INTO sales (invoice_no, customer_id, sold_by, total_amount, payment_method, sale_status) VALUES (?, ?, ?, ?, ?, ?)";
-            psSale = conn.prepareStatement(saleSql, Statement.RETURN_GENERATED_KEYS);
-            psSale.setString(1, sale.getInvoiceNo());
-            if (sale.getCustomerId() != null) {
-                psSale.setInt(2, sale.getCustomerId());
-            } else {
-                psSale.setNull(2, Types.INTEGER);
-            }
-            psSale.setInt(3, sale.getSoldBy());
-            psSale.setDouble(4, sale.getTotalAmount());
-            psSale.setString(5, sale.getPaymentMethod().name());
-            psSale.setString(6, sale.getSaleStatus());
-            psSale.executeUpdate();
-
-            rsKeys = psSale.getGeneratedKeys();
-            int saleId = -1;
-            if (rsKeys.next()) {
-                saleId = rsKeys.getInt(1);
-                sale.setSaleId(saleId);
-            } else {
-                throw new SQLException("Failed to retrieve generated sale ID.");
-            }
+            // 2. Insert Sale (retry invoice number on concurrent unique constraint collision)
+            int saleId = insertSaleWithRetry(conn, sale);
 
             // 3. Insert Items & deduct stock
             String itemSql = "INSERT INTO sale_items (sale_id, product_id, quantity, unit_price, subtotal) VALUES (?, ?, ?, ?, ?)";
             String deductSql = "UPDATE inventory SET quantity_in_stock = quantity_in_stock - ? WHERE product_id = ?";
-            
+
             psItem = conn.prepareStatement(itemSql);
             psStockDeduct = conn.prepareStatement(deductSql);
 
@@ -301,12 +335,12 @@ public class SalesDAO implements DAO<Sale> {
                 psStockDeduct.executeUpdate();
             }
 
-            conn.commit(); // Success
+            conn.commit();
             return true;
         } catch (Exception e) {
             if (conn != null) {
                 try {
-                    conn.rollback(); // Rollback
+                    conn.rollback();
                 } catch (SQLException ex) {
                     System.err.println("Rollback failed: " + ex.getMessage());
                 }
@@ -316,47 +350,77 @@ public class SalesDAO implements DAO<Sale> {
             }
             throw new DatabaseException("Sales transaction failed: " + e.getMessage(), e);
         } finally {
-            try { if (rsKeys != null) rsKeys.close(); } catch (SQLException e) {}
-            try { if (rsStock != null) rsStock.close(); } catch (SQLException e) {}
-            try { if (psSale != null) psSale.close(); } catch (SQLException e) {}
-            try { if (psItem != null) psItem.close(); } catch (SQLException e) {}
-            try { if (psStockCheck != null) psStockCheck.close(); } catch (SQLException e) {}
-            try { if (psStockDeduct != null) psStockDeduct.close(); } catch (SQLException e) {}
+            try { if (psItem != null) psItem.close(); } catch (SQLException ignored) {}
+            try { if (psStockDeduct != null) psStockDeduct.close(); } catch (SQLException ignored) {}
             if (conn != null) {
                 try {
                     conn.setAutoCommit(true);
-                } catch (SQLException e) {}
+                } catch (SQLException ignored) {}
                 DBConnection.releaseConnection(conn);
             }
         }
     }
 
+    private int insertSaleWithRetry(Connection conn, Sale sale) throws SQLException {
+        String saleSql = "INSERT INTO sales (invoice_no, customer_id, sold_by, total_amount, payment_method, sale_status) VALUES (?, ?, ?, ?, ?, ?)";
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try (PreparedStatement psSale = conn.prepareStatement(saleSql, Statement.RETURN_GENERATED_KEYS)) {
+                psSale.setString(1, sale.getInvoiceNo());
+                if (sale.getCustomerId() != null) {
+                    psSale.setInt(2, sale.getCustomerId());
+                } else {
+                    psSale.setNull(2, Types.INTEGER);
+                }
+                psSale.setInt(3, sale.getSoldBy());
+                psSale.setDouble(4, sale.getTotalAmount());
+                psSale.setString(5, sale.getPaymentMethod().name());
+                psSale.setString(6, sale.getSaleStatus());
+                psSale.executeUpdate();
+
+                try (ResultSet rsKeys = psSale.getGeneratedKeys()) {
+                    if (rsKeys.next()) {
+                        int saleId = rsKeys.getInt(1);
+                        sale.setSaleId(saleId);
+                        return saleId;
+                    }
+                    throw new SQLException("Failed to retrieve generated sale ID.");
+                }
+            } catch (SQLIntegrityConstraintViolationException dup) {
+                if (attempt == 2) {
+                    throw dup;
+                }
+                sale.setInvoiceNo(nextInvoiceNo(conn));
+            }
+        }
+        throw new SQLException("Unable to insert sale after retries.");
+    }
+
     /**
-     * Generates a unique invoice number.
-     * Format: INV-yyyyMMdd-XXXX where XXXX is incremental.
+     * Generates a unique invoice number using MAX sequence for the current date.
+     * Format: INV-yyyyMMdd-XXXX.
      */
     public String generateNextInvoiceNo() throws DatabaseException {
         Connection conn = null;
-        PreparedStatement ps = null;
-        ResultSet rs = null;
         try {
             conn = DBConnection.getConnection();
-            String sql = "SELECT COUNT(*) FROM sales WHERE DATE(sale_date) = CURRENT_DATE";
-            ps = conn.prepareStatement(sql);
-            rs = ps.executeQuery();
-            int count = 0;
-            if (rs.next()) {
-                count = rs.getInt(1);
-            }
-            java.time.format.DateTimeFormatter dtf = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd");
-            String dateStr = LocalDateTime.now().format(dtf);
-            return String.format("INV-%s-%04d", dateStr, count + 1);
+            return nextInvoiceNo(conn);
         } catch (SQLException e) {
             throw new DatabaseException("Failed to generate invoice number: " + e.getMessage(), e);
         } finally {
-            try { if (rs != null) rs.close(); } catch (SQLException e) {}
-            try { if (ps != null) ps.close(); } catch (SQLException e) {}
             DBConnection.releaseConnection(conn);
+        }
+    }
+
+    private String nextInvoiceNo(Connection conn) throws SQLException {
+        String dateStr = LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"));
+        String prefix = "INV-" + dateStr + "-%";
+        String sql = "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(invoice_no, '-', -1) AS UNSIGNED)), 0) FROM sales WHERE invoice_no LIKE ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, prefix);
+            try (ResultSet rs = ps.executeQuery()) {
+                int maxSeq = rs.next() ? rs.getInt(1) : 0;
+                return String.format("INV-%s-%04d", dateStr, maxSeq + 1);
+            }
         }
     }
 }

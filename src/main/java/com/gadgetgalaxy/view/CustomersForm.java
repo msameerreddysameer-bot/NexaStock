@@ -3,7 +3,9 @@ package com.gadgetgalaxy.view;
 import com.gadgetgalaxy.controller.AppController;
 import com.gadgetgalaxy.dao.CustomerDAO;
 import com.gadgetgalaxy.exception.DatabaseException;
+import com.gadgetgalaxy.exception.ValidationException;
 import com.gadgetgalaxy.model.Customer;
+import com.gadgetgalaxy.util.ValidationUtil;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
@@ -259,17 +261,14 @@ public class CustomersForm extends JPanel {
         saveBtn.addActionListener(ev -> {
             String name  = nameField.getText().trim();
             String phone = phoneField.getText().trim();
-            if (name.isEmpty()) {
-                JOptionPane.showMessageDialog(dialog, "Full name is required.", "Validation", JOptionPane.WARNING_MESSAGE);
-                return;
-            }
-            if (phone.isEmpty()) {
-                JOptionPane.showMessageDialog(dialog, "Phone number is required.", "Validation", JOptionPane.WARNING_MESSAGE);
-                return;
-            }
+            String email = emailField.getText().trim();
+            String address = addressArea.getText().trim();
             try {
-                String email   = emailField.getText().trim();
-                String address = addressArea.getText().trim();
+                ValidationUtil.validateNotEmpty(name, "Full name");
+                ValidationUtil.validatePhone(phone);
+                if (!email.isEmpty()) {
+                    ValidationUtil.validateEmail(email);
+                }
                 if (existing == null) {
                     Customer c = new Customer(name, phone, email, address);
                     customerDAO.insert(c);
@@ -286,6 +285,8 @@ public class CustomersForm extends JPanel {
                 }
                 dialog.dispose();
                 loadCustomers();
+            } catch (ValidationException ex) {
+                JOptionPane.showMessageDialog(dialog, ex.getMessage(), "Validation", JOptionPane.WARNING_MESSAGE);
             } catch (DatabaseException ex) {
                 JOptionPane.showMessageDialog(dialog, "Error: " + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
             }

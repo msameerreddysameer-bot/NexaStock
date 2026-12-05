@@ -203,12 +203,12 @@ CREATE TABLE `products` (
 --
 
 INSERT INTO `products` (`product_id`, `product_code`, `product_name`, `model`, `category_id`, `brand_id`, `specifications`, `unit_price`, `warranty_months`, `image_path`, `created_by`, `created_at`) VALUES
-(1, 'SM-G998B', 'Samsung Galaxy S21 Ultra', 'Galaxy S21 Ultra', 1, 1, 'OS: Unknown, RAM: 0GB, Storage: 0GB', 1199.99, 24, 'images\\1779689753873.jpg', 1, '2026-05-25 01:44:08'),
-(2, 'AP-M1X82', 'Apple MacBook Pro 14\"', 'MacBook Pro M1', 2, 2, 'Processor: Unknown, RAM: 0GB, Storage: 0GB, Screen: 0.0\"', 1999.00, 12, 'images\\1779689796365.jpg', 1, '2026-05-25 01:44:08'),
-(3, 'AP-MHR23', 'Apple iPad Air', 'iPad Air 4th Gen', 3, 2, 'OS: Unknown, Stylus: No, Screen: 0.0\"', 599.00, 12, 'images\\1779689855594.png', 1, '2026-05-25 01:44:08'),
-(4, 'SM-R870N', 'Samsung Galaxy Watch 4', 'Watch 4 Classic', 4, 1, 'Type: General, Wireless: No', 249.99, 12, 'images\\1779689935496.jpg', 1, '2026-05-25 01:44:08'),
-(5, 'SO-WH1000XM4', 'Sony WH-1000XM4 Headphones', 'WH-1000XM4', 5, 5, 'Type: General, Wireless: No', 348.00, 12, 'images\\1779689976976.jpg', 1, '2026-05-25 01:44:08'),
-(6, 'AK-A2633', 'Anker Nano II 65W Charger', 'Nano II 65W', 6, 6, 'Type: General, Wireless: No', 39.99, 18, 'images\\1779690041897.png', 1, '2026-05-25 01:44:08');
+(1, 'SM-G998B', 'Samsung Galaxy S21 Ultra', 'Galaxy S21 Ultra', 1, 1, 'OS: Android, RAM: 12GB, Storage: 256GB', 1199.99, 24, 'images/1779689753873.jpg', 1, '2026-05-25 01:44:08'),
+(2, 'AP-M1X82', 'Apple MacBook Pro 14\"', 'MacBook Pro M1', 2, 2, 'Processor: Apple M1 Pro, RAM: 16GB, Storage: 512GB, Screen: 14.2\"', 1999.00, 12, 'images/1779689796365.jpg', 1, '2026-05-25 01:44:08'),
+(3, 'AP-MHR23', 'Apple iPad Air', 'iPad Air 4th Gen', 3, 2, 'OS: iPadOS, Stylus: Yes, Screen: 10.9\"', 599.00, 12, 'images/1779689855594.png', 1, '2026-05-25 01:44:08'),
+(4, 'SM-R870N', 'Samsung Galaxy Watch 4', 'Watch 4 Classic', 4, 1, 'Type: Smartwatch, Wireless: Yes', 249.99, 12, 'images/1779689935496.jpg', 1, '2026-05-25 01:44:08'),
+(5, 'SO-WH1000XM4', 'Sony WH-1000XM4 Headphones', 'WH-1000XM4', 5, 5, 'Type: Headphones, Wireless: Yes', 348.00, 12, 'images/1779689976976.jpg', 1, '2026-05-25 01:44:08'),
+(6, 'AK-A2633', 'Anker Nano II 65W Charger', 'Nano II 65W', 6, 6, 'Type: Charger, Wireless: No', 39.99, 18, 'images/1779690041897.png', 1, '2026-05-25 01:44:08');
 
 -- --------------------------------------------------------
 
@@ -349,8 +349,8 @@ CREATE TABLE `users` (
 --
 
 INSERT INTO `users` (`user_id`, `full_name`, `username`, `password_hash`, `email`, `phone`, `role_id`, `created_at`, `status`) VALUES
-(1, 'Alexander Pierce', 'admin', '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9', 'alex.pierce@gadgetgalaxy.com', '+15550198', 1, '2026-05-25 01:44:08', 'ACTIVE'),
-(2, 'Sarah Jenkins', 'sales', '6bc0a63cb29c92306020c0a6bbc358cc4628db277dc06e253535e126517ad637', 'sarah.j@gadgetgalaxy.com', '+15550143', 2, '2026-05-25 01:44:08', 'ACTIVE'),
+(1, 'Alexander Pierce', 'admin', '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9', 'alex.pierce@nexastock.com', '+15550198', 1, '2026-05-25 01:44:08', 'ACTIVE'),
+(2, 'Sarah Jenkins', 'sales', '6bc0a63cb29c92306020c0a6bbc358cc4628db277dc06e253535e126517ad637', 'sarah.j@nexastock.com', '+15550143', 2, '2026-05-25 01:44:08', 'ACTIVE'),
 (3, 'Tharindu Chandrawansha', 'tharindu', 'ee79976c9380d5e337fc1c095ece8c8f22f91f306ceeb161fa51fecede2c4ba1', 'tharindu@gmail.com', '0771234567', 2, '2026-05-25 02:26:31', 'ACTIVE'),
 (4, 'Savi Abey', 'savi', 'ee79976c9380d5e337fc1c095ece8c8f22f91f306ceeb161fa51fecede2c4ba1', 'savindu147@gmail.com', '0772892789', 1, '2026-05-25 02:27:26', 'ACTIVE');
 

@@ -191,7 +191,11 @@ public class ProductDAO implements DAO<Product> {
             ps.setDouble(7, p.getUnitPrice());
             ps.setInt(8, p.getWarrantyMonths());
             ps.setString(9, p.getImagePath());
-            ps.setInt(10, p.getCreatedBy());
+            if (p.getCreatedBy() > 0) {
+                ps.setInt(10, p.getCreatedBy());
+            } else {
+                ps.setNull(10, Types.INTEGER);
+            }
 
             int affectedRows = ps.executeUpdate();
             if (affectedRows > 0) {

@@ -4,7 +4,7 @@ import com.gadgetgalaxy.controller.AppController;
 import com.gadgetgalaxy.exception.AuthenticationException;
 import com.gadgetgalaxy.exception.DatabaseException;
 import com.gadgetgalaxy.model.User;
-import com.gadgetgalaxy.service.AuthenticationService;
+import com.gadgetgalaxy.util.DBConnection;
 
 import javax.swing.*;
 import javax.swing.border.AbstractBorder;
@@ -228,8 +228,21 @@ public class LoginForm extends JFrame {
         // Sign In button
         loginButton = buildLoginButton();
         c.gridy = 7;
-        c.insets = new Insets(10, 0, 0, 0);
+        c.insets = new Insets(10, 0, 8, 0);
         card.add(loginButton, c);
+
+        // Database settings link button for first-run / Railway setup
+        JButton dbConfigBtn = new JButton("Database Settings (" + DBConnection.getHost() + ")");
+        dbConfigBtn.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        dbConfigBtn.setForeground(TEXT_MUTED);
+        dbConfigBtn.setBorderPainted(false);
+        dbConfigBtn.setContentAreaFilled(false);
+        dbConfigBtn.setFocusPainted(false);
+        dbConfigBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        dbConfigBtn.addActionListener(e -> showDatabaseConfigDialog(dbConfigBtn));
+        c.gridy = 8;
+        c.insets = new Insets(2, 0, 0, 0);
+        card.add(dbConfigBtn, c);
 
         return card;
     }
@@ -454,7 +467,14 @@ public class LoginForm extends JFrame {
                     if (cause instanceof AuthenticationException) {
                         showStatus(cause.getMessage(), false);
                     } else if (cause instanceof DatabaseException) {
-                        showStatus("Database error: " + cause.getMessage(), false);
+                        showStatus("Database error: check Database Settings.", false);
+                        int choice = JOptionPane.showConfirmDialog(LoginForm.this,
+                                "Could not connect to database (" + DBConnection.getActiveTargetDisplay() + ").\n"
+                                        + "Would you like to configure your Railway / MySQL connection now?",
+                                "Database Connection Failed", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+                        if (choice == JOptionPane.YES_OPTION) {
+                            showDatabaseConfigDialog(null);
+                        }
                     } else {
                         showStatus("Unexpected error: " + cause.getMessage(), false);
                     }
@@ -467,6 +487,97 @@ public class LoginForm extends JFrame {
             }
         };
         worker.execute();
+    }
+
+    private void showDatabaseConfigDialog(JButton dbConfigBtn) {
+        JDialog dialog = new JDialog(this, "Database Connection Settings", true);
+        dialog.setSize(430, 360);
+        dialog.setLocationRelativeTo(this);
+        dialog.getContentPane().setBackground(CARD_BG);
+
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setBackground(CARD_BG);
+        form.setBorder(BorderFactory.createEmptyBorder(18, 22, 18, 22));
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.insets = new Insets(5, 4, 5, 4);
+
+        JTextField hostField = new JTextField(DBConnection.getHost());
+        JTextField portField = new JTextField(DBConnection.getPort());
+        JTextField dbField   = new JTextField(DBConnection.getDatabase());
+        JTextField userField = new JTextField(DBConnection.getUser());
+        JPasswordField passField = new JPasswordField();
+        JComboBox<String> sslCombo = new JComboBox<>(new String[]{"REQUIRED", "PREFERRED", "DISABLED"});
+        sslCombo.setSelectedItem(DBConnection.getSslMode());
+
+        for (JTextField tf : new JTextField[]{hostField, portField, dbField, userField, passField}) {
+            tf.setBackground(FIELD_BG);
+            tf.setForeground(TEXT_WHITE);
+            tf.setCaretColor(FOCUS_COLOR);
+            tf.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(FIELD_BORDER),
+                    BorderFactory.createEmptyBorder(5, 8, 5, 8)));
+        }
+        sslCombo.setBackground(FIELD_BG);
+        sslCombo.setForeground(TEXT_WHITE);
+
+        addDbRow(form, gbc, 0, "Host", hostField);
+        addDbRow(form, gbc, 1, "Port", portField);
+        addDbRow(form, gbc, 2, "Database", dbField);
+        addDbRow(form, gbc, 3, "Username", userField);
+        addDbRow(form, gbc, 4, "Password", passField);
+        addDbRow(form, gbc, 5, "SSL Mode", sslCombo);
+
+        JPanel btns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        btns.setOpaque(false);
+        JButton cancelBtn = new JButton("Cancel");
+        JButton saveBtn = new JButton("Save & Test");
+        saveBtn.setBackground(BTN_FROM);
+        saveBtn.setForeground(Color.WHITE);
+
+        cancelBtn.addActionListener(e -> dialog.dispose());
+        saveBtn.addActionListener(e -> {
+            try {
+                DBConnection.saveUserConfig(
+                        hostField.getText(),
+                        portField.getText(),
+                        dbField.getText(),
+                        userField.getText(),
+                        new String(passField.getPassword()),
+                        (String) sslCombo.getSelectedItem()
+                );
+                if (dbConfigBtn != null) {
+                    dbConfigBtn.setText("Database Settings (" + DBConnection.getHost() + ")");
+                }
+                if (DBConnection.isDatabaseReachable()) {
+                    JOptionPane.showMessageDialog(dialog, "Connected to " + DBConnection.getActiveTargetDisplay() + "!");
+                    showStatus("Database connected. Ready to sign in.", true);
+                    dialog.dispose();
+                } else {
+                    JOptionPane.showMessageDialog(dialog,
+                            "Settings saved to " + DBConnection.getUserEnvPath() + ",\nbut connection test failed. Check host/port/password.",
+                            "Connection Test Failed", JOptionPane.WARNING_MESSAGE);
+                }
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(dialog, "Failed to save settings: " + ex.getMessage(),
+                        "Error", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+        btns.add(cancelBtn);
+        btns.add(saveBtn);
+
+        gbc.gridy = 6; gbc.gridx = 0; gbc.gridwidth = 2; gbc.insets = new Insets(12, 4, 0, 4);
+        form.add(btns, gbc);
+        dialog.add(form);
+        dialog.setVisible(true);
+    }
+
+    private void addDbRow(JPanel panel, GridBagConstraints gbc, int row, String label, JComponent field) {
+        gbc.gridy = row; gbc.gridx = 0; gbc.gridwidth = 1; gbc.weightx = 0;
+        JLabel lbl = fieldLabel(label);
+        panel.add(lbl, gbc);
+        gbc.gridx = 1; gbc.weightx = 1.0;
+        panel.add(field, gbc);
     }
 
     private void showStatus(String msg, Boolean success) {

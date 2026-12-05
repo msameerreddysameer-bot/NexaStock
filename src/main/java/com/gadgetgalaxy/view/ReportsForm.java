@@ -2,6 +2,7 @@ package com.gadgetgalaxy.view;
 
 import com.gadgetgalaxy.controller.AppController;
 import com.gadgetgalaxy.exception.DatabaseException;
+import com.gadgetgalaxy.util.FileUtil;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
@@ -187,7 +188,7 @@ public class ReportsForm extends JPanel {
     private void exportSales() {
         try {
             controller.getReportService().exportSalesReport();
-            JOptionPane.showMessageDialog(this, "Sales report exported to reports/sales_report.csv", "Export OK", JOptionPane.INFORMATION_MESSAGE);
+            JOptionPane.showMessageDialog(this, "Sales report exported to " + FileUtil.getDataDir("reports").resolve("sales_report.csv"), "Export OK", JOptionPane.INFORMATION_MESSAGE);
         } catch (DatabaseException | IOException e) {
             JOptionPane.showMessageDialog(this, "Export failed: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
         }
@@ -196,7 +197,7 @@ public class ReportsForm extends JPanel {
     private void exportInventory() {
         try {
             controller.getReportService().exportInventoryReport();
-            JOptionPane.showMessageDialog(this, "Inventory report exported to reports/inventory_report.csv", "Export OK", JOptionPane.INFORMATION_MESSAGE);
+            JOptionPane.showMessageDialog(this, "Inventory report exported to " + FileUtil.getDataDir("reports").resolve("inventory_report.csv"), "Export OK", JOptionPane.INFORMATION_MESSAGE);
         } catch (DatabaseException | IOException e) {
             JOptionPane.showMessageDialog(this, "Export failed: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
         }
@@ -205,7 +206,7 @@ public class ReportsForm extends JPanel {
     private void exportAuditLog() {
         try {
             controller.getReportService().exportAuditLogsReport();
-            JOptionPane.showMessageDialog(this, "Audit log exported to reports/audit_log_report.csv", "Export OK", JOptionPane.INFORMATION_MESSAGE);
+            JOptionPane.showMessageDialog(this, "Audit log exported to " + FileUtil.getDataDir("reports").resolve("audit_log_report.csv"), "Export OK", JOptionPane.INFORMATION_MESSAGE);
         } catch (DatabaseException | IOException e) {
             JOptionPane.showMessageDialog(this, "Export failed: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
         }
@@ -214,7 +215,7 @@ public class ReportsForm extends JPanel {
     private void runBackup() {
         try {
             controller.getInventoryService().backupInventory();
-            JOptionPane.showMessageDialog(this, "Backup saved to backups/ directory.", "Backup OK", JOptionPane.INFORMATION_MESSAGE);
+            JOptionPane.showMessageDialog(this, "Backup saved to " + FileUtil.getWritableBaseDir().resolve("backups") + " directory.", "Backup OK", JOptionPane.INFORMATION_MESSAGE);
         } catch (DatabaseException e) {
             JOptionPane.showMessageDialog(this, "Backup failed: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
         }

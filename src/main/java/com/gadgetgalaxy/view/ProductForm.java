@@ -6,6 +6,7 @@ import com.gadgetgalaxy.dao.CategoryDAO;
 import com.gadgetgalaxy.exception.DatabaseException;
 import com.gadgetgalaxy.exception.ValidationException;
 import com.gadgetgalaxy.model.*;
+import com.gadgetgalaxy.util.FileUtil;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableCellRenderer;
@@ -14,6 +15,7 @@ import java.awt.*;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
 
@@ -33,7 +35,9 @@ public class ProductForm extends JPanel {
 
     public ProductForm(AppController controller) {
         this.controller = controller;
-        new File(IMAGE_DIR).mkdirs();
+        try {
+            FileUtil.getDataDir(IMAGE_DIR);
+        } catch (IOException ignored) {}
         initUI();
         loadProducts();
     }
@@ -135,7 +139,7 @@ public class ProductForm extends JPanel {
                         controller.getProductService().deleteProduct(p.getProductId(), controller.getCurrentUser().getUserId());
                         JOptionPane.showMessageDialog(this, "Product deleted successfully.");
                         loadProducts();
-                    } catch (DatabaseException ex) {
+                    } catch (ValidationException | DatabaseException ex) {
                         JOptionPane.showMessageDialog(this, "Error: " + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
                     }
                 }
@@ -217,7 +221,31 @@ public class ProductForm extends JPanel {
         JTextField modelField    = dialogField(existing != null ? existing.getModel() : "");
         JTextField priceField    = dialogField(existing != null ? String.valueOf(existing.getUnitPrice()) : "");
         JTextField warrantyField = dialogField(existing != null ? String.valueOf(existing.getWarrantyMonths()) : "12");
-        JTextField specsField    = dialogField(existing != null ? existing.getSpecifications() : "");
+
+        // Subtype-specific fields so Smartphone, Laptop, Tablet, Accessory store real OOP attributes
+        JTextField osField        = dialogField(existing instanceof Smartphone s ? s.getOsType() : (existing instanceof Tablet t ? t.getOsType() : "Android / iOS"));
+        JTextField processorField = dialogField(existing instanceof Laptop l ? l.getProcessorType() : "Apple M-Series / Intel");
+        JTextField ramField       = dialogField(existing instanceof Smartphone s ? String.valueOf(s.getRamSize()) : (existing instanceof Laptop l ? String.valueOf(l.getRamSize()) : "8"));
+        JTextField storageField   = dialogField(existing instanceof Smartphone s ? String.valueOf(s.getStorageSize()) : (existing instanceof Laptop l ? String.valueOf(l.getStorageSize()) : "256"));
+        JTextField screenField    = dialogField(existing instanceof Laptop l ? String.valueOf(l.getScreenSize()) : (existing instanceof Tablet t ? String.valueOf(t.getScreenSize()) : "14.0"));
+        JCheckBox stylusCheck     = new JCheckBox("Stylus Support", existing instanceof Tablet t && t.isHasStylusSupport());
+        stylusCheck.setOpaque(false);
+        stylusCheck.setForeground(UIConstants.TEXT_PRIMARY);
+        JTextField accTypeField   = dialogField(existing instanceof Accessory a ? a.getAccessoryType() : "General");
+        JCheckBox wirelessCheck   = new JCheckBox("Wireless", existing instanceof Accessory a && a.isWireless());
+        wirelessCheck.setOpaque(false);
+        wirelessCheck.setForeground(UIConstants.TEXT_PRIMARY);
+
+        JPanel subtypePanel = new JPanel(new GridBagLayout());
+        subtypePanel.setOpaque(false);
+        subtypePanel.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createLineBorder(UIConstants.BORDER_COLOR),
+                "Device Specifications",
+                javax.swing.border.TitledBorder.LEFT,
+                javax.swing.border.TitledBorder.TOP,
+                UIConstants.FONT_SMALL,
+                UIConstants.ACCENT_BLUE
+        ));
 
         JComboBox<String> categoryCombo = new JComboBox<>();
         JComboBox<String> brandCombo    = new JComboBox<>();
@@ -239,6 +267,38 @@ public class ProductForm extends JPanel {
             for (int i = 0; i < brandCombo.getItemCount(); i++)
                 if (brandCombo.getItemAt(i).startsWith(existing.getBrandId() + ":")) { brandCombo.setSelectedIndex(i); break; }
         }
+
+        final List<Category> finalCatsRef = cats;
+        Runnable rebuildSubtypeFields = () -> {
+            subtypePanel.removeAll();
+            int idx = categoryCombo.getSelectedIndex();
+            int catId = (finalCatsRef != null && idx >= 0 && idx < finalCatsRef.size()) ? finalCatsRef.get(idx).getCategoryId() : 6;
+            GridBagConstraints sg = new GridBagConstraints();
+            sg.fill = GridBagConstraints.HORIZONTAL;
+            sg.insets = new Insets(4, 6, 4, 6);
+            sg.weightx = 1.0;
+            if (catId == 1) {
+                addFormRow(subtypePanel, sg, 0, "OS Type", osField);
+                addFormRow(subtypePanel, sg, 1, "RAM (GB)", ramField);
+                addFormRow(subtypePanel, sg, 2, "Storage (GB)", storageField);
+            } else if (catId == 2) {
+                addFormRow(subtypePanel, sg, 0, "Processor", processorField);
+                addFormRow(subtypePanel, sg, 1, "RAM (GB)", ramField);
+                addFormRow(subtypePanel, sg, 2, "Storage (GB)", storageField);
+                addFormRow(subtypePanel, sg, 3, "Screen (\")", screenField);
+            } else if (catId == 3) {
+                addFormRow(subtypePanel, sg, 0, "OS Type", osField);
+                addFormRow(subtypePanel, sg, 1, "Screen (\")", screenField);
+                addFormRow(subtypePanel, sg, 2, "Stylus", stylusCheck);
+            } else {
+                addFormRow(subtypePanel, sg, 0, "Accessory Type", accTypeField);
+                addFormRow(subtypePanel, sg, 1, "Connectivity", wirelessCheck);
+            }
+            subtypePanel.revalidate();
+            subtypePanel.repaint();
+        };
+        categoryCombo.addActionListener(e -> rebuildSubtypeFields.run());
+        rebuildSubtypeFields.run();
 
         // Image upload
         final String[] selectedImagePath = { existing != null ? existing.getImagePath() : null };
@@ -271,14 +331,15 @@ public class ProductForm extends JPanel {
             if (fc.showOpenDialog(dialog) == JFileChooser.APPROVE_OPTION) {
                 File chosen = fc.getSelectedFile();
                 try {
-                    new File(IMAGE_DIR).mkdirs();
-                    String ext = chosen.getName().substring(chosen.getName().lastIndexOf('.'));
+                    Path destDir = FileUtil.getDataDir(IMAGE_DIR);
+                    int dot = chosen.getName().lastIndexOf('.');
+                    String ext = dot >= 0 ? chosen.getName().substring(dot) : ".png";
                     String destName = System.currentTimeMillis() + ext;
-                    File dest = new File(IMAGE_DIR + File.separator + destName);
-                    Files.copy(chosen.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                    selectedImagePath[0] = dest.getPath();
+                    Path dest = destDir.resolve(destName);
+                    Files.copy(chosen.toPath(), dest, StandardCopyOption.REPLACE_EXISTING);
+                    selectedImagePath[0] = IMAGE_DIR + "/" + destName;
                     imgPathLabel.setText(destName);
-                    ImageIcon icon = loadThumbnail(dest.getPath(), 96, 96);
+                    ImageIcon icon = loadThumbnail(selectedImagePath[0], 96, 96);
                     if (icon != null) { imagePreview.setIcon(icon); imagePreview.setText(""); }
                     else { imagePreview.setIcon(null); imagePreview.setText("Preview N/A"); }
                 } catch (IOException ex) {
@@ -305,7 +366,9 @@ public class ProductForm extends JPanel {
         addFormRow(form, gbc, 4, "Brand *",            brandCombo);
         addFormRow(form, gbc, 5, "Unit Price (LKR) *", priceField);
         addFormRow(form, gbc, 6, "Warranty (months)",  warrantyField);
-        addFormRow(form, gbc, 7, "Specifications",     specsField);
+        gbc.gridy = 7; gbc.gridx = 0; gbc.gridwidth = 2; gbc.weightx = 1.0;
+        form.add(subtypePanel, gbc);
+        gbc.gridwidth = 1;
 
         gbc.gridy = 8; gbc.gridx = 0; gbc.gridwidth = 1; gbc.weightx = 0;
         JLabel imgLbl = new JLabel("Product Image");
@@ -338,21 +401,27 @@ public class ProductForm extends JPanel {
 
                 Product product;
                 if (catId == 1) {
+                    int ram = parsePositiveOrZeroInt(ramField.getText(), "RAM");
+                    int storage = parsePositiveOrZeroInt(storageField.getText(), "Storage");
                     product = new Smartphone(codeField.getText().trim(), nameField.getText().trim(), modelField.getText().trim(),
-                            catId, brandId, specsField.getText().trim(), price, warranty, imgPath,
-                            controller.getCurrentUser().getUserId(), "Unknown", 0, 0);
+                            catId, brandId, "", price, warranty, imgPath,
+                            controller.getCurrentUser().getUserId(), osField.getText().trim(), ram, storage);
                 } else if (catId == 2) {
+                    int ram = parsePositiveOrZeroInt(ramField.getText(), "RAM");
+                    int storage = parsePositiveOrZeroInt(storageField.getText(), "Storage");
+                    double screen = parsePositiveOrZeroDouble(screenField.getText(), "Screen size");
                     product = new Laptop(codeField.getText().trim(), nameField.getText().trim(), modelField.getText().trim(),
-                            catId, brandId, specsField.getText().trim(), price, warranty, imgPath,
-                            controller.getCurrentUser().getUserId(), "Unknown", 0, 0, 0.0);
+                            catId, brandId, "", price, warranty, imgPath,
+                            controller.getCurrentUser().getUserId(), processorField.getText().trim(), ram, storage, screen);
                 } else if (catId == 3) {
+                    double screen = parsePositiveOrZeroDouble(screenField.getText(), "Screen size");
                     product = new Tablet(codeField.getText().trim(), nameField.getText().trim(), modelField.getText().trim(),
-                            catId, brandId, specsField.getText().trim(), price, warranty, imgPath,
-                            controller.getCurrentUser().getUserId(), "Unknown", false, 0.0);
+                            catId, brandId, "", price, warranty, imgPath,
+                            controller.getCurrentUser().getUserId(), osField.getText().trim(), stylusCheck.isSelected(), screen);
                 } else {
                     product = new Accessory(codeField.getText().trim(), nameField.getText().trim(), modelField.getText().trim(),
-                            catId, brandId, specsField.getText().trim(), price, warranty, imgPath,
-                            controller.getCurrentUser().getUserId(), "General", false);
+                            catId, brandId, "", price, warranty, imgPath,
+                            controller.getCurrentUser().getUserId(), accTypeField.getText().trim(), wirelessCheck.isSelected());
                 }
 
                 if (existing != null) {
@@ -385,10 +454,29 @@ public class ProductForm extends JPanel {
 
     // ===================== IMAGE HELPER =====================
 
+    private int parsePositiveOrZeroInt(String raw, String field) throws ValidationException {
+        try {
+            int val = Integer.parseInt(raw.trim());
+            if (val < 0) throw new ValidationException(field + " cannot be negative.");
+            return val;
+        } catch (NumberFormatException e) {
+            throw new ValidationException("Invalid integer for " + field + ".");
+        }
+    }
+
+    private double parsePositiveOrZeroDouble(String raw, String field) throws ValidationException {
+        try {
+            double val = Double.parseDouble(raw.trim());
+            if (val < 0) throw new ValidationException(field + " cannot be negative.");
+            return val;
+        } catch (NumberFormatException e) {
+            throw new ValidationException("Invalid number for " + field + ".");
+        }
+    }
+
     private ImageIcon loadThumbnail(String path, int w, int h) {
-        if (path == null || path.isEmpty()) return null;
-        File f = new File(path);
-        if (!f.exists()) return null;
+        File f = FileUtil.resolveImageFile(path);
+        if (f == null || !f.exists()) return null;
         try {
             Image scaled = new ImageIcon(f.getAbsolutePath()).getImage().getScaledInstance(w, h, Image.SCALE_SMOOTH);
             return new ImageIcon(scaled);

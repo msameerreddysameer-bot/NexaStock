@@ -75,4 +75,30 @@ class AuthenticationServiceTest {
         );
         assertTrue(ex.getMessage().contains("inactive"));
     }
+
+    @Test
+    void loginUpgradesLegacySha256PasswordToPbkdf2() throws Exception {
+        String legacyHash = AuthenticationService.legacySha256("admin123");
+        User activeUser = new StoreManager(1, "Admin", "admin", legacyHash, "admin@nexastock.com", "0771234567", null, "ACTIVE");
+        final boolean[] updated = {false};
+
+        UserDAO stubUserDAO = new UserDAO() {
+            @Override
+            public User findByUsername(String username) {
+                return activeUser;
+            }
+
+            @Override
+            public boolean update(User user) {
+                updated[0] = true;
+                return true;
+            }
+        };
+        AuthenticationService authService = new AuthenticationService(stubUserDAO, new StubAuditLogDAO());
+
+        User loggedIn = authService.login("admin", "admin123");
+        assertTrue(updated[0]);
+        assertTrue(loggedIn.getPasswordHash().startsWith("PBKDF2$"));
+        assertTrue(AuthenticationService.verifyPassword("admin123", loggedIn.getPasswordHash()));
+    }
 }

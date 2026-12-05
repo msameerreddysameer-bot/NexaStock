@@ -6,8 +6,9 @@ import com.gadgetgalaxy.exception.DatabaseException;
 import com.gadgetgalaxy.model.Customer;
 import com.gadgetgalaxy.model.Inventory;
 import com.gadgetgalaxy.model.Sale;
+import com.gadgetgalaxy.model.SalesRepresentative;
 import com.gadgetgalaxy.model.User;
-import com.gadgetgalaxy.service.AuthenticationService;
+import com.gadgetgalaxy.util.DBConnection;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
@@ -29,7 +30,14 @@ public class Dashboard extends JFrame {
     private JLabel clockLabel;
     private JLabel userLabel;
     private JLabel roleLabel;
+    private JLabel pageTitleLabel;
+    private JLabel lowStockBanner;
     private JPanel activeNavButton;
+
+    // Background daemon threads tracked cleanly for shutdown on logout/close
+    private Thread clockThread;
+    private Thread monitorThread;
+    private Thread backupThread;
 
     // Nav panel references for sidebar buttons
     private JPanel btnDashboard, btnProducts, btnInventory, btnSales, btnUsers, btnReports, btnLogout;
@@ -55,9 +63,29 @@ public class Dashboard extends JFrame {
 
         add(buildSidebar(), BorderLayout.WEST);
         add(buildTopBar(), BorderLayout.NORTH);
+        JPanel mainWrapper = new JPanel(new BorderLayout());
+        mainWrapper.setBackground(UIConstants.BG_DARK);
+
+        lowStockBanner = new JLabel();
+        lowStockBanner.setOpaque(true);
+        lowStockBanner.setBackground(new Color(65, 38, 18));
+        lowStockBanner.setForeground(UIConstants.ACCENT_ORANGE);
+        lowStockBanner.setFont(UIConstants.FONT_SMALL);
+        lowStockBanner.setBorder(BorderFactory.createEmptyBorder(8, 18, 8, 18));
+        lowStockBanner.setVisible(false);
+        mainWrapper.add(lowStockBanner, BorderLayout.NORTH);
+
         contentArea = new JPanel(new BorderLayout());
         contentArea.setBackground(UIConstants.BG_DARK);
-        add(contentArea, BorderLayout.CENTER);
+        mainWrapper.add(contentArea, BorderLayout.CENTER);
+        add(mainWrapper, BorderLayout.CENTER);
+
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                stopBackgroundThreads();
+            }
+        });
     }
 
     // ===================== SIDEBAR =====================
@@ -152,13 +180,9 @@ public class Dashboard extends JFrame {
         btn.setMaximumSize(new Dimension(UIConstants.SIDEBAR_WIDTH, 44));
         btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
-        JLabel lbl = new JLabel(icon + "  " + label);
-        lbl.setFont(UIConstants.FONT_BODY);
-        lbl.setForeground(UIConstants.TEXT_MUTED);
-
-        // Render icon part with emoji font
+        // Render icon part with emoji-capable font
         JLabel iconLbl = new JLabel(icon);
-        iconLbl.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 15));
+        iconLbl.setFont(UIConstants.FONT_EMOJI);
         iconLbl.setForeground(UIConstants.TEXT_MUTED);
         JLabel textLbl = new JLabel(label);
         textLbl.setFont(UIConstants.FONT_BODY);
@@ -189,6 +213,9 @@ public class Dashboard extends JFrame {
             @Override
             public void mouseClicked(MouseEvent e) {
                 setActiveNav(btn);
+                if (pageTitleLabel != null) {
+                    pageTitleLabel.setText(label);
+                }
                 action.run();
             }
         });
@@ -228,11 +255,11 @@ public class Dashboard extends JFrame {
                 BorderFactory.createEmptyBorder(0, 20, 0, 20)
         ));
 
-        // Left: Page title placeholder
-        JLabel titleLabel = new JLabel("Dashboard");
-        titleLabel.setFont(UIConstants.FONT_HEADER);
-        titleLabel.setForeground(UIConstants.TEXT_HEADER);
-        topBar.add(titleLabel, BorderLayout.WEST);
+        // Left: Active page title
+        pageTitleLabel = new JLabel("Dashboard");
+        pageTitleLabel.setFont(UIConstants.FONT_HEADER);
+        pageTitleLabel.setForeground(UIConstants.TEXT_HEADER);
+        topBar.add(pageTitleLabel, BorderLayout.WEST);
 
         // Right: User info + Clock
         JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 16, 0));
@@ -296,7 +323,7 @@ public class Dashboard extends JFrame {
      * Thread 1: Real-time clock update.
      */
     private void startClockThread() {
-        Thread clockThread = new Thread(() -> {
+        clockThread = new Thread(() -> {
             DateTimeFormatter dtf = DateTimeFormatter.ofPattern("EEE, MMM dd yyyy  HH:mm:ss");
             while (!Thread.currentThread().isInterrupted()) {
                 String time = LocalDateTime.now().format(dtf);
@@ -314,27 +341,32 @@ public class Dashboard extends JFrame {
     }
 
     /**
-     * Thread 2: Low stock monitor – checks every 30 seconds and alerts if stock is low.
+     * Thread 2: Low stock monitor – checks every 30 seconds and updates non-blocking banner.
      */
     private void startLowStockMonitorThread() {
-        Thread monitorThread = new Thread(() -> {
+        monitorThread = new Thread(() -> {
             while (!Thread.currentThread().isInterrupted()) {
                 try {
-                    Thread.sleep(30_000); // Check every 30 seconds
                     List<Inventory> lowStock = controller.getInventoryService().getLowStockItems();
-                    if (!lowStock.isEmpty()) {
-                        SwingUtilities.invokeLater(() -> {
-                            JOptionPane.showMessageDialog(this,
-                                    "⚠ LOW STOCK ALERT: " + lowStock.size() + " product(s) are below reorder level.\n" +
-                                            "Go to Inventory tab to review.",
-                                    "Low Stock Warning",
-                                    JOptionPane.WARNING_MESSAGE);
-                        });
-                    }
+                    SwingUtilities.invokeLater(() -> {
+                        if (!lowStock.isEmpty()) {
+                            lowStockBanner.setText("⚠ Low Stock Alert: " + lowStock.size()
+                                    + " product(s) are at or below reorder level. Open Inventory to review.");
+                            lowStockBanner.setVisible(true);
+                        } else {
+                            lowStockBanner.setVisible(false);
+                        }
+                    });
+                    Thread.sleep(30_000);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 } catch (DatabaseException e) {
                     System.err.println("Low-stock monitor error: " + e.getMessage());
+                    try {
+                        Thread.sleep(30_000);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                    }
                 }
             }
         });
@@ -347,10 +379,10 @@ public class Dashboard extends JFrame {
      * Thread 3: Background auto-backup every 60 seconds.
      */
     private void startAutoBackupThread() {
-        Thread backupThread = new Thread(() -> {
+        backupThread = new Thread(() -> {
             while (!Thread.currentThread().isInterrupted()) {
                 try {
-                    Thread.sleep(60_000); // Backup every 60 seconds
+                    Thread.sleep(60_000);
                     controller.getInventoryService().backupInventory();
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
@@ -364,6 +396,12 @@ public class Dashboard extends JFrame {
         backupThread.start();
     }
 
+    private void stopBackgroundThreads() {
+        if (clockThread != null) clockThread.interrupt();
+        if (monitorThread != null) monitorThread.interrupt();
+        if (backupThread != null) backupThread.interrupt();
+    }
+
     // ===================== PANEL NAVIGATION =====================
 
     public void showPanel(JPanel panel) {
@@ -375,6 +413,9 @@ public class Dashboard extends JFrame {
 
     private void showHomePanel() {
         setActiveNav(btnDashboard);
+        if (pageTitleLabel != null) {
+            pageTitleLabel.setText("Dashboard");
+        }
         showPanel(buildHomePanel());
     }
 
@@ -458,7 +499,8 @@ public class Dashboard extends JFrame {
         List<Sale> displaySales = isManager ? allSales :
                 allSales.stream().filter(s -> s.getSoldBy() == currentUserId).collect(java.util.stream.Collectors.toList());
         int limit = Math.min(5, displaySales.size());
-        for (int i = displaySales.size() - 1; i >= displaySales.size() - limit; i--) {
+        // SalesDAO.findAll() already returns rows ordered by sale_date DESC (newest first)
+        for (int i = 0; i < limit; i++) {
             Sale s = displaySales.get(i);
             String custName = "Walk-in";
             if (s.getCustomerId() != null) {
@@ -480,7 +522,10 @@ public class Dashboard extends JFrame {
         JPanel statusContent = new JPanel();
         statusContent.setOpaque(false);
         statusContent.setLayout(new BoxLayout(statusContent, BoxLayout.Y_AXIS));
-        addStatusRow(statusContent, "Database Connection", "Connected", UIConstants.ACCENT_TEAL);
+        boolean dbConnected = DBConnection.isDatabaseReachable();
+        addStatusRow(statusContent, "Database Connection",
+                dbConnected ? "Connected" : "Disconnected",
+                dbConnected ? UIConstants.ACCENT_TEAL : UIConstants.ACCENT_RED);
         addStatusRow(statusContent, "Clock Thread", "Running", UIConstants.ACCENT_TEAL);
         addStatusRow(statusContent, "Stock Monitor Thread", "Running", UIConstants.ACCENT_TEAL);
         addStatusRow(statusContent, "Auto-Backup Thread", "Running", UIConstants.ACCENT_TEAL);
@@ -488,6 +533,11 @@ public class Dashboard extends JFrame {
         if (!isManager) {
             int myTotalSales = (int) allSales.stream().filter(s -> s.getSoldBy() == currentUserId).count();
             addStatusRow(statusContent, "My Sales (All Time)", myTotalSales + " sales", UIConstants.ACCENT_BLUE);
+            User u = controller.getCurrentUser();
+            if (u instanceof SalesRepresentative rep) {
+                addStatusRow(statusContent, "Est. Commission (2%)",
+                        String.format("LKR %.2f", rep.calculateCommission(myRevenue)), UIConstants.ACCENT_TEAL);
+            }
         }
         statusPanel.add(statusContent, BorderLayout.CENTER);
         infoPanel.add(statusPanel);
@@ -589,6 +639,7 @@ public class Dashboard extends JFrame {
                 "Are you sure you want to log out?", "Confirm Logout",
                 JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
         if (confirm == JOptionPane.YES_OPTION) {
+            stopBackgroundThreads();
             controller.getAuthService().logout();
             LoginForm loginForm = new LoginForm(controller);
             loginForm.setVisible(true);

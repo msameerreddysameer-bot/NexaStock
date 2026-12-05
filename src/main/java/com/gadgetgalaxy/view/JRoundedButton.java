@@ -15,7 +15,7 @@ public class JRoundedButton extends JButton {
     private boolean hovered = false;
 
     // Emoji font used for the icon prefix
-    private static final Font EMOJI_FONT = new Font("Segoe UI Emoji", Font.PLAIN, 13);
+    private static final Font EMOJI_FONT = UIConstants.FONT_EMOJI;
     private static final Font TEXT_FONT  = UIConstants.FONT_BUTTON;
 
     public JRoundedButton(String text, Color bg, Color fg) {

@@ -3,7 +3,9 @@ package com.gadgetgalaxy.view;
 import com.gadgetgalaxy.controller.AppController;
 import com.gadgetgalaxy.dao.SupplierDAO;
 import com.gadgetgalaxy.exception.DatabaseException;
+import com.gadgetgalaxy.exception.ValidationException;
 import com.gadgetgalaxy.model.Supplier;
+import com.gadgetgalaxy.util.ValidationUtil;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
@@ -217,11 +219,15 @@ public class SupplierManagementForm extends JPanel {
         saveBtn.addActionListener(ev -> {
             String name  = nameField.getText().trim();
             String phone = phoneField.getText().trim();
-            if (name.isEmpty()) { JOptionPane.showMessageDialog(dialog, "Supplier name is required.", "Validation", JOptionPane.WARNING_MESSAGE); return; }
-            if (phone.isEmpty()) { JOptionPane.showMessageDialog(dialog, "Phone is required.", "Validation", JOptionPane.WARNING_MESSAGE); return; }
+            String email = emailField.getText().trim();
             try {
+                ValidationUtil.validateNotEmpty(name, "Supplier name");
+                ValidationUtil.validatePhone(phone);
+                if (!email.isEmpty()) {
+                    ValidationUtil.validateEmail(email);
+                }
                 if (existing == null) {
-                    Supplier s = new Supplier(name, contactField.getText().trim(), phone, emailField.getText().trim(), addressArea.getText().trim());
+                    Supplier s = new Supplier(name, contactField.getText().trim(), phone, email, addressArea.getText().trim());
                     supplierDAO.insert(s);
                     controller.logAction("Added supplier: " + name);
                     JOptionPane.showMessageDialog(dialog, "Supplier added successfully!");
@@ -229,7 +235,7 @@ public class SupplierManagementForm extends JPanel {
                     existing.setSupplierName(name);
                     existing.setContactPerson(contactField.getText().trim());
                     existing.setPhone(phone);
-                    existing.setEmail(emailField.getText().trim());
+                    existing.setEmail(email);
                     existing.setAddress(addressArea.getText().trim());
                     supplierDAO.update(existing);
                     controller.logAction("Updated supplier: " + name);
@@ -237,6 +243,8 @@ public class SupplierManagementForm extends JPanel {
                 }
                 dialog.dispose();
                 loadSuppliers();
+            } catch (ValidationException ex) {
+                JOptionPane.showMessageDialog(dialog, ex.getMessage(), "Validation", JOptionPane.WARNING_MESSAGE);
             } catch (DatabaseException ex) {
                 JOptionPane.showMessageDialog(dialog, "Error: " + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
             }

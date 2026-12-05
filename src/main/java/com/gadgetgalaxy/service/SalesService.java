@@ -110,6 +110,25 @@ public class SalesService {
         return invoiceText;
     }
 
+    /**
+     * Deletes a sale (Store Manager only) and restores inventory stock for completed sales.
+     */
+    public void deleteSale(int saleId, int currentUserId) throws ValidationException, DatabaseException {
+        User currentUser = userDAO.findById(currentUserId);
+        if (currentUser == null || currentUser.getRoleId() != 1) {
+            throw new ValidationException("Only Store Managers are authorized to delete sales.");
+        }
+        Sale sale = salesDAO.findById(saleId);
+        if (sale == null) {
+            throw new ValidationException("Sale record not found.");
+        }
+        if (!salesDAO.deleteSaleAndRestoreStock(saleId)) {
+            throw new DatabaseException("Failed to delete sale: " + sale.getInvoiceNo());
+        }
+        auditLogDAO.insert(currentUserId, "Deleted sale & restored stock: " + sale.getInvoiceNo());
+        FileUtil.logAction(currentUser.getUsername(), "SALE DELETE: " + sale.getInvoiceNo());
+    }
+
     public List<Sale> getAllSales() throws DatabaseException {
         return salesDAO.findAll();
     }

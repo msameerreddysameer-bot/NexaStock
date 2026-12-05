@@ -15,13 +15,31 @@ import java.util.Map;
  * Service to aggregate sales, inventory and audit reports, and export logs to CSV files.
  */
 public class ReportService {
-    private final SalesDAO salesDAO = new SalesDAO();
-    private final ProductDAO productDAO = new ProductDAO();
-    private final InventoryDAO inventoryDAO = new InventoryDAO();
-    private final UserDAO userDAO = new UserDAO();
-    private final CustomerDAO customerDAO = new CustomerDAO();
-    private final AuditLogDAO auditLogDAO = new AuditLogDAO();
-    private final CategoryDAO categoryDAO = new CategoryDAO();
+    private final SalesDAO salesDAO;
+    private final ProductDAO productDAO;
+    private final InventoryDAO inventoryDAO;
+    private final UserDAO userDAO;
+    private final CustomerDAO customerDAO;
+    private final AuditLogDAO auditLogDAO;
+    private final CategoryDAO categoryDAO;
+    private final BrandDAO brandDAO;
+
+    public ReportService() {
+        this(new SalesDAO(), new ProductDAO(), new InventoryDAO(), new UserDAO(),
+                new CustomerDAO(), new AuditLogDAO(), new CategoryDAO(), new BrandDAO());
+    }
+
+    ReportService(SalesDAO salesDAO, ProductDAO productDAO, InventoryDAO inventoryDAO, UserDAO userDAO,
+                  CustomerDAO customerDAO, AuditLogDAO auditLogDAO, CategoryDAO categoryDAO, BrandDAO brandDAO) {
+        this.salesDAO = salesDAO;
+        this.productDAO = productDAO;
+        this.inventoryDAO = inventoryDAO;
+        this.userDAO = userDAO;
+        this.customerDAO = customerDAO;
+        this.auditLogDAO = auditLogDAO;
+        this.categoryDAO = categoryDAO;
+        this.brandDAO = brandDAO;
+    }
 
     /**
      * Compiles core sales statistics.
@@ -102,7 +120,7 @@ public class ReportService {
             Product p = productDAO.findById(inv.getProductId());
             if (p != null) {
                 Category cat = categoryDAO.findById(p.getCategoryId());
-                Brand br = new BrandDAO().findById(p.getBrandId());
+                Brand br = brandDAO.findById(p.getBrandId());
                 String alert = inv.isLowStock() ? "LOW STOCK ALERT" : "OK";
 
                 data.add(new String[]{
