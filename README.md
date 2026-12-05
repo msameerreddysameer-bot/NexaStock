@@ -94,6 +94,7 @@ Design diagrams included in the repository:
 nexastock-java-desktop/
 ├── .github/workflows/
 │   └── build-installers.yml        # Automated CI build, test, Windows .exe/.msi & macOS .dmg
+├── docs/screenshots/               # GUI screenshots embedded in README documentation
 ├── src/
 │   ├── main/
 │   │   ├── java/com/gadgetgalaxy/
@@ -167,6 +168,23 @@ nexastock-java-desktop/
 | **UserManagementForm** | Manager | Create/edit/toggle/delete staff accounts with PBKDF2 password hashing |
 | **ReportsForm** | Manager | Revenue metrics, audit log viewer, CSV exports, manual backup trigger |
 | **Category / Brand / Supplier / ProductSupplier Forms** | Manager | Full CRUD & many-to-many supplier mapping |
+
+### Application Screenshots
+
+| Login (`LoginForm`) | Store Manager Dashboard (`Dashboard`) |
+|---|---|
+| ![LoginForm](docs/screenshots/01-login.png) | ![Store Manager Dashboard](docs/screenshots/02-dashboard-manager.png) |
+
+| Sales Representative Dashboard (`RBAC` & 2% Commission) | Product Catalog (`ProductForm` — Polymorphic Types) |
+|---|---|
+| ![Sales Representative Dashboard](docs/screenshots/03-dashboard-sales-rep.png) | ![Product Catalog](docs/screenshots/04-products.png) |
+
+| Inventory & Reorder Monitoring (`InventoryForm`) | Point of Sale & History (`SalesForm`) |
+|---|---|
+| ![Inventory Monitoring](docs/screenshots/05-inventory.png) | ![Sales POS](docs/screenshots/06-sales-pos.png) |
+
+#### Reports, Audit Logs & CSV Exports (`ReportsForm`)
+![Reports & Audit Logs](docs/screenshots/07-reports-audit.png)
 
 ---
 
